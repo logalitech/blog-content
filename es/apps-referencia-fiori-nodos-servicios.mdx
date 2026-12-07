@@ -1,0 +1,79 @@
+---
+title: "SAP Fiori: apps de referencia, nodos ICF y servicios OData"
+description: "Las tres apps de referencia de SAP Fiori no figuran en la Apps Reference Library. Qué nodos ICF y servicios OData necesita cada una y cómo comprobarlos."
+pubDate: 2026-12-07
+author: "Grecia Rodriguez"
+tags: ["SAP Fiori", "Apps de referencia", "ICF", "OData", "SAP Gateway"]
+category: "Administración Fiori"
+draft: false
+lang: "es"
+translationKey: "apps-referencia-fiori-nodos-servicios"
+---
+
+Para probar la cadena completa de SAP Fiori, del Launchpad al back end, sin depender de datos de negocio, SAP incluye tres aplicaciones de referencia: *Approve Purchase Orders* (aprobar órdenes de compra), *Manage Products* (administrar productos) y *Shop* (tienda). Son aplicaciones transaccionales, pensadas para demostración, que se apoyan en los datos de ejemplo del modelo de compras empresariales (EPM) y se entregan con el componente de software `SAP_UI`. En este artículo las llamamos apps de referencia EPM: las siglas aparecen en el nombre de sus nodos (`epmra_…`) y de sus servicios (`EPM_REF_APPS_…`).
+
+El camino evidente para ponerlas en marcha es buscarlas en la SAP Fiori Apps Reference Library y seguir su ficha. No funciona: estas tres aplicaciones no tienen ficha. Sus datos técnicos hay que conocerlos, y este artículo los reúne y explica cómo comprobar que cada pieza está activa. Todas las comprobaciones se han realizado en un sistema SAP S/4HANA 2025.
+
+## ¿Qué necesita cada app de referencia?
+
+Cada una necesita dos piezas: un nodo ICF con el código de la aplicación y un servicio OData con sus datos.
+
+| App | Nodo ICF (SAPUI5) | Servicio OData |
+|---|---|---|
+| Approve Purchase Orders | `epmra_poapv` | `EPM_REF_APPS_PO_APV_SRV` |
+| Manage Products | `epmra_prodman` | `EPM_REF_APPS_PROD_MAN_SRV` |
+| Shop | `epmra_shop` | `EPM_REF_APPS_SHOP_SRV` |
+
+Los tres nodos cuelgan de `/sap/bc/ui5_ui5/sap/`. Además, las tres apps comparten un cuarto nodo, `/sap/public/bc/NWDEMO_MODEL`, que sirve las imágenes de producto.
+
+## ¿Cómo se activan las tres apps a la vez?
+
+SAP entrega la lista de tareas `SAP_FIORI_REFERENCE_APPS_SETUP`. Al ejecutarse, se cumplen sus tareas de activación de nodos y servicios en un solo paso. En la transacción `STC01` se escribe su nombre en el campo **Task List** y se pulsa **Display Task List**. Tiene siete tareas:
+
+| Fase | Qué hace |
+|---|---|
+| Precheck | Comprueba los requisitos previos del sistema para las apps de referencia |
+| Configuration | Ejecuta la lista de tareas `SAP_GW_FIORI_ERP_ONE_CLNT_SETUP`, la configuración base de Gateway |
+| Configuration | Activa los servicios OData en `/IWFND/MAINT_SERVICE` |
+| Configuration | Activa los servicios HTTP en SICF |
+| Configuration | Añade los usuarios de las apps de referencia a ITelO |
+| Configuration | Desactiva comprobaciones de sintaxis adicionales en ejecución, para mejorar el rendimiento |
+| Initialization | Lanza el generador de datos de las apps de referencia, el report `REF_APPS_DG` |
+
+![Lista de tareas SAP_FIORI_REFERENCE_APPS_SETUP en STC01, con sus siete tareas de las fases Precheck, Configuration e Initialization](/images/blog/apps-referencia-fiori-nodos-servicios-01-lista-tareas.png)
+
+Se ejecuta desde la misma transacción `STC01`. Aquí solo la consultamos, porque los nodos y servicios ya estaban activos. Si la configuración base de Gateway ya está hecha, como en este caso, se pueden deseleccionar la tarea de requisitos previos y la de `SAP_GW_FIORI_ERP_ONE_CLNT_SETUP`.
+
+## ¿Están activos los nodos ICF?
+
+1. Se ejecuta `SICF` y se busca el nombre de servicio `epmra*`. El árbol muestra tres nodos `epmra…` bajo `ui5_ui5 / sap`, que son los de las apps, y otros tres bajo `bsp / sap`, el repositorio BSP en el que se apoyan.
+
+   ![Árbol de SICF con los nodos epmra bajo ui5_ui5 / sap y bsp / sap](/images/blog/apps-referencia-fiori-nodos-servicios-02-sicf-nodos-epmra.png)
+
+2. Se repite la búsqueda con el nombre de servicio `NWDEMO_MODEL`. Aparece bajo `public / bc`, con la descripción *NW demo model*.
+
+   ![Árbol de SICF con el nodo NWDEMO_MODEL bajo public / bc y la descripción NW demo model](/images/blog/apps-referencia-fiori-nodos-servicios-03-sicf-nwdemo-model.png)
+
+## ¿Están registrados los servicios OData?
+
+En `/IWFND/MAINT_SERVICE` se pulsa **Filter** y se escribe `*EPM_REF_APPS*` en **Technical Service Name**. El catálogo lista tres servicios con prefijo `Z` en el nombre técnico: `ZEPM_REF_APPS_PO_APV_SRV`, `ZEPM_REF_APPS_PROD_MAN_SRV` y `ZEPM_REF_APPS_SHOP_SRV`. Los tres figuran con versión 1 y modo *Routing-based*. En el panel inferior, el nodo `ODATA` está activo y el alias es `LOCAL`.
+
+![Catálogo de servicios de SAP Gateway con los tres servicios ZEPM_REF_APPS registrados, en modo Routing-based](/images/blog/apps-referencia-fiori-nodos-servicios-04-catalogo-servicios.png)
+
+## Si el sistema se publica con un SAP Web Dispatcher
+
+Si el sistema se publica mediante un SAP Web Dispatcher, el nombre de host y el puerto que usa el Launchpad Designer (transacción `/UI2/FLPD_CUST`) deben ser los del Web Dispatcher, no los del servidor de aplicaciones. Para ello se mantiene en la tabla `HTTPURLLOC` una entrada para la ruta `/SAP/BC/UI5_UI5/*`, con el protocolo, el host y el puerto correspondientes. Al volver a abrir el Designer, la URL ya apunta al Web Dispatcher.
+
+## ¿Qué falta después de comprobar los servicios?
+
+Con nodos y servicios activos, las aplicaciones todavía no se pueden usar. Falta crear un catálogo, una página, un espacio y un rol para el contenido del Launchpad, generar los datos de ejemplo y crear el target mapping y el tile de cada app.
+
+## Resumen
+
+- SAP incluye tres apps de referencia (*Approve Purchase Orders*, *Manage Products* y *Shop*), basadas en datos de ejemplo EPM y solo para demostración.
+- No figuran en la Apps Reference Library, de modo que sus datos técnicos hay que conocerlos.
+- Cada app necesita su nodo ICF `epmra_…` y su servicio OData; las tres comparten el nodo `NWDEMO_MODEL`, que sirve las imágenes.
+- La lista de tareas `SAP_FIORI_REFERENCE_APPS_SETUP` activa todo de una vez y también lanza el generador de datos.
+- Con un SAP Web Dispatcher, se mantiene `HTTPURLLOC` para que el Designer use su host.
+
+Si trabajas con el catálogo de servicios, el artículo sobre [servicios OData en Gateway con SEGW o con CDS](/blog/odata-gateway-segw-vs-cds/) completa el contexto.
