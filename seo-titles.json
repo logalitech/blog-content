@@ -92,7 +92,7 @@
   "es/btp-admin-subscriptions-instancias": "SAP BTP: subscriptions y service instances",
   "es/cap-auth-xsuaa": "CAP y XSUAA: autorización con @requires y xs-security.json",
   "es/cap-mcp-autenticacion-roles": "SAP CAP y MCP: autenticación y roles",
-  "es/cap-servicios-remotos-s4": "SAP CAP: consumir S/4HANA como servicio",
+  "es/cap-servicios-remotos-s4": "SAP CAP: consumir S/4HANA como servicio remoto",
   "es/cap-vs-rap": "CAP vs RAP: cómo elegir",
   "es/cds-anotaciones-analiticas": "CDS: anotaciones analíticas y semánticas para Fiori y SAC",
   "es/cds-anotaciones-optimizacion": "CDS: las seis anotaciones que deberías declarar siempre",
