@@ -32,8 +32,9 @@ const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SEO_TITLE_MAX = 60;
 const POST_FIELDS = ['title', 'seoTitle', 'description', 'pubDate', 'updatedDate', 'author', 'tags', 'category', 'heroImage', 'draft', 'lang', 'translationKey'];
 const LANDING_FIELDS = ['title', 'description', 'kicker', 'headline', 'sub', 'bullets', 'form', 'testimonials', 'cta', 'showNav', 'utmCampaign', 'draft'];
-// Componentes que la web pone a disposición del MDX (lp/[slug].astro).
-const LANDING_COMPONENTS = new Set(['Video']);
+// Componentes que la web pone a disposición del MDX, en artículos y landings
+// (blog/[slug].astro, en/blog/[slug].astro y lp/[slug].astro).
+const MDX_COMPONENTS = new Set(['Video']);
 const MERMAID_MAX_WORD = 36;
 const MERMAID_TYPES = /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(-v2)?|erDiagram|gantt|pie|journey|mindmap|timeline|gitGraph|quadrantChart|requirementDiagram|C4\w*|sankey(-beta)?|xychart(-beta)?|block(-beta)?|packet(-beta)?|architecture(-beta)?|kanban|radar(-beta)?)\b/;
 
@@ -236,6 +237,22 @@ function walkTree(node, fn) {
   if (Array.isArray(node.children)) for (const child of node.children) walkTree(child, fn);
 }
 
+// Atributos de <Video />: los mismos formatos que lee components/ui/Video.astro.
+function inspectVideo(ctx, node, line) {
+  const value = (attr) => (node.attributes || []).find((a) => a.name === attr)?.value;
+  const src = value('src');
+  if (typeof src !== 'string' || !/^https:\/\//.test(src))
+    error(ctx.file, line, '<Video /> sin una dirección válida en src', 'Escribe src="https://www.youtube.com/watch?v=...".');
+  if (typeof value('title') !== 'string' || !value('title').trim())
+    (ctx.kind === 'post' ? error : warning)(ctx.file, line, '<Video /> sin title', 'Añade title="Título del vídeo": lo leen los lectores de pantalla y los buscadores.');
+  const date = value('uploadDate');
+  if (date !== undefined && !(typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date))))
+    error(ctx.file, line, '<Video /> con uploadDate no válida', 'Usa el formato AAAA-MM-DD, por ejemplo uploadDate="2026-12-20".');
+  const duration = value('duration');
+  if (duration !== undefined && !(typeof duration === 'string' && /^(\d{1,2}(:\d{2}){1,2}|PT(?=\d)(\d+H)?(\d+M)?(\d+S)?)$/.test(duration)))
+    error(ctx.file, line, '<Video /> con duration no válida', 'Usa minutos:segundos, por ejemplo duration="12:51".');
+}
+
 // Revisa el árbol MDX antes de la conversión de Mermaid.
 function remarkInspect(ctx) {
   return (tree) => {
@@ -250,10 +267,11 @@ function remarkInspect(ctx) {
         case 'mdxJsxTextElement': {
           const name = node.name || '';
           if (/^[A-Z]/.test(name) || name.includes('.')) {
-            if (!(ctx.kind === 'landing' && LANDING_COMPONENTS.has(name)))
+            if (!MDX_COMPONENTS.has(name))
               error(ctx.file, line, `el componente <${name}> no está disponible en ${ctx.kind === 'landing' ? 'las landings' : 'los artículos'}`,
-                ctx.kind === 'landing' ? 'Solo se admite <Video />.' : 'Los artículos solo admiten Markdown y HTML estándar.');
+                'Solo se admite <Video />.');
           }
+          if (name === 'Video') inspectVideo(ctx, node, line);
           if (name === 'img') {
             const src = (node.attributes || []).find((a) => a.name === 'src')?.value;
             if (typeof src === 'string') ctx.images.push({ url: src, line });
