@@ -1,6 +1,6 @@
 ---
-# origen: es/ui5-carga-asincrona-define.mdx@1faed22a14b384557aea44b23c647c2ee89f4197 (versión inglesa vigente para este artículo en español)
-title: "sap.ui.define and async loading: the end of global variables in UI5"
+# origen: es/ui5-carga-asincrona-define.mdx@42105c19e2d1f028fb1ec2e236429a8d9ff8c8ea (versión generada desde el artículo en español; no editar este fichero)
+title: "sap.ui.define and asynchronous loading: the end of global variables in UI5"
 description: "AMD, explicit dependencies, async:true and ComponentSupport instead of inline scripts. Why sap.ui.require replaces globals and how this fits with CSP. With real bootstrap code."
 pubDate: 2026-06-09
 author: "Logali Tech"
@@ -10,12 +10,11 @@ draft: false
 lang: "en"
 translationKey: "ui5-carga-asincrona-define"
 ---
-
-Open an old UI5 app and you'll see `sap.ui.getCore()` hanging off a global variable, scripts loaded in a fragile order, and an `onInit` that assumes everything is already in memory. UI5's modern model is asynchronous and modular: **each file declares its dependencies with `sap.ui.define`, the framework resolves them, and only then runs your code**. No globals, no implicit order.
+If you open an old UI5 app, you will see `sap.ui.getCore()` hanging off a global variable, scripts that load in a fragile order, and an `onInit` that assumes everything is already in memory. The modern UI5 model is asynchronous and modular: **each file declares its dependencies with `sap.ui.define`, the framework resolves them, and only then executes your code**. No globals, no implicit order.
 
 ## sap.ui.define: AMD for UI5
 
-`sap.ui.define` is UI5's AMD implementation. It takes an array of module paths and a factory function whose arguments are those modules, already loaded, in order. That's the contract.
+`sap.ui.define` is UI5's AMD implementation. It takes an array of module paths and a factory function whose arguments are those modules already loaded, in order. That is the contract.
 
 ```javascript
 sap.ui.define([
@@ -33,17 +32,17 @@ function (Controller, MessageToast, JSONModel) {
 });
 ```
 
-Three things this pattern guarantees:
+Three things this pattern guarantees you:
 
-1. **Explicit dependencies**: read the array and you know exactly what the file depends on. No hidden imports.
-2. **No globals**: `Controller`, `MessageToast` and `JSONModel` are local parameters. They don't pollute `window`.
-3. **Guaranteed order**: the factory doesn't run until all three modules are loaded. No more "undefined is not a function" from out-of-order loading.
+1. **Explicit dependencies**: you read the array and you know exactly what the file depends on. There are no hidden imports.
+2. **No globals**: `Controller`, `MessageToast` and `JSONModel` are local parameters. They do not pollute `window`.
+3. **Guaranteed order**: the factory does not run until all three modules are loaded. No more "undefined is not a function" due to out-of-order loading.
 
 ```mermaid
 flowchart TB
  D["sap.ui.define dependency list"] --> L["Async loader resolves modules"]
- L --> F["Factory function gets loaded modules"]
- F --> R["module return ready to use"]
+ L --> F["Factory function receives loaded modules"]
+ F --> R["Module return ready to be used"]
  BS["Bootstrap async:true"] --> D
 ```
 
@@ -62,7 +61,7 @@ It all starts in `index.html`. The flag that makes the difference is `data-sap-u
 </script>
 ```
 
-Notice `data-sap-ui-oninit="module:sap/ui/core/ComponentSupport"`. Instead of an inline `<script>` that starts the component by hand, you delegate startup to `ComponentSupport`. The component is declared with an attribute on the `<body>`:
+Notice `data-sap-ui-oninit="module:sap/ui/core/ComponentSupport"`. Instead of an inline `<script>` that starts the component manually, you delegate startup to `ComponentSupport`. The component is declared with an attribute on the `<body>`:
 
 ```xml
 <body class="sapUiBody" id="content">
@@ -73,16 +72,16 @@ Notice `data-sap-ui-oninit="module:sap/ui/core/ComponentSupport"`. Instead of an
 </body>
 ```
 
-## Why this is also security
+## Why this is also a security matter
 
-Here's the corollary many overlook: **loading without inline scripts is what makes your app compatible with Content Security Policy (CSP)**. A strict CSP blocks all JavaScript embedded in the HTML. If your startup depends on a `<script>onInit()</script>`, CSP kills it; if it depends on `ComponentSupport` and `sap.ui.define`, there is no inline code to block.
+Here is the corollary that many overlook: **loading without inline scripts is what makes your app compatible with Content Security Policy (CSP)**. A strict CSP blocks all JavaScript embedded in the HTML. If your startup depends on a `<script>onInit()</script>`, the CSP kills it; if it depends on `ComponentSupport` and `sap.ui.define`, there is no inline code to block.
 
-> Async isn't just about performance. It's what lets the same app pass a security audit under strict CSP without rewriting its startup.
+> Async is not just about performance. It is what allows the same app to pass a security audit with a strict CSP without rewriting the startup.
 
 Practical rules we always apply:
 
-- Every JS file starts with `sap.ui.define`. Never a global `sap.ui.getCore()`, never `jQuery.sap`.
+- Every JS file starts with `sap.ui.define`. Never global `sap.ui.getCore()`, never `jQuery.sap`.
 - Bootstrap with `data-sap-ui-async="true"` and startup via `ComponentSupport`, not inline scripts.
-- If you need a module inside a function (not in the header), use `sap.ui.require`, the async variant, not synchronous loading.
+- If you need a module inside a function (not in the header), use `sap.ui.require`, the asynchronous variant, not synchronous loading.
 
-Modern UI5 code is async by default. It's not an advanced option: it's the baseline for an app that's maintainable and auditable.
+Modern UI5 code is asynchronous by default. It is not an advanced option: it is the minimum for your app to be maintainable and auditable.
