@@ -24,7 +24,7 @@ sap.ui.define([
 ],
 function (Controller, MessageToast, JSONModel) {
     "use strict";
-    return Controller.extend("logaligroup.SAPUI5.controller.App", {
+    return Controller.extend("logalitech.SAPUI5.controller.App", {
         onInit: function () {
             this.getView().setModel(new JSONModel({ recipient: { name: "World" } }));
         }
@@ -54,7 +54,7 @@ Todo empieza en el `index.html`. La bandera que marca la diferencia es `data-sap
 <script id="sap-ui-bootstrap"
     src="resources/sap-ui-core.js"
     data-sap-ui-theme="sap_horizon"
-    data-sap-ui-resourceroots='{"logaligroup.SAPUI5": "./"}'
+    data-sap-ui-resourceroots='{"logalitech.SAPUI5": "./"}'
     data-sap-ui-async="true"
     data-sap-ui-compatVersion="edge"
     data-sap-ui-oninit="module:sap/ui/core/ComponentSupport">
@@ -66,7 +66,7 @@ Fíjate en `data-sap-ui-oninit="module:sap/ui/core/ComponentSupport"`. En lugar 
 ```xml
 <body class="sapUiBody" id="content">
     <div data-sap-ui-component
-         data-name="logaligroup.SAPUI5"
+         data-name="logalitech.SAPUI5"
          data-id="container"
          data-settings='{"id": "SAPUI5"}'></div>
 </body>
