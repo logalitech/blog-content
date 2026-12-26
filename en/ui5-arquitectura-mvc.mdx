@@ -41,7 +41,7 @@ sap.ui.define([
 ],
 function (Controller, MessageToast, JSONModel) {
     "use strict";
-    return Controller.extend("logaligroup.SAPUI5.controller.App", {
+    return Controller.extend("logalitech.SAPUI5.controller.App", {
         onInit: function () {
             var oModel = new JSONModel({ recipient: { name: "World" } });
             this.getView().setModel(oModel);
@@ -58,7 +58,7 @@ function (Controller, MessageToast, JSONModel) {
 And the view that goes with it, without a single line of logic:
 
 ```xml
-<mvc:View controllerName="logaligroup.SAPUI5.controller.App"
+<mvc:View controllerName="logalitech.SAPUI5.controller.App"
     xmlns="sap.m" xmlns:mvc="sap.ui.core.mvc">
     <Button text="{i18n>showHelloButtonText}" press=".onShowHello"/>
     <Input value="{/recipient/name}" valueLiveUpdate="true" width="60%"/>
