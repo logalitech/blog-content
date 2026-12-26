@@ -1,7 +1,7 @@
 ---
-# origen: es/ui5-arquitectura-mvc.mdx@c194b862dae94ba32df2c542daa039fb66fc2238 (versión inglesa vigente para este artículo en español)
-title: "MVC architecture in SAPUI5: the controller is not a junk drawer"
-description: "View, model and controller have clear boundaries. Respect them and the app maintains itself; ignore them and the controller ends up with 800 lines of everything. We show it with real XML and JavaScript."
+# origen: es/ui5-arquitectura-mvc.mdx@c3e5fbb815e382dc1239f121ecb40fc0ea884f4d (versión generada desde el artículo en español; no editar este fichero)
+title: "MVC architecture in SAPUI5: why the controller is not the garbage can"
+description: "View, model and controller have clear boundaries. When you respect them, the app maintains itself; when you do not, the controller ends up with 800 lines of everything. We look at it with real XML and JavaScript code."
 pubDate: 2026-06-05
 author: "Logali Tech"
 tags: ["SAPUI5", "Fiori", "MVC", "Architecture"]
@@ -10,14 +10,13 @@ draft: false
 lang: "en"
 translationKey: "ui5-arquitectura-mvc"
 ---
-
-Most SAPUI5 apps we inherit don't fail because of the framework. They fail because **someone dumped into the controller everything they didn't know where to put**: UI logic, data transformation, hardcoded texts, even the model schema. UI5's Model-View-Controller pattern exists precisely to prevent that, and respecting it costs less than skipping it.
+Most SAPUI5 apps we inherit do not fail because of the framework. They fail because **someone put everything they did not know where to place into the controller**: UI logic, data transformation, hardcoded texts and even the model schema. The UI5 Model-View-Controller pattern exists precisely to prevent that, and respecting it costs less than bypassing it.
 
 ## The three pieces and their single responsibility
 
-- **View (`.view.xml`)**: declares *what* you see. Pure XML, no logic. A `<Button>`, a `<List>`, a binding. If you're writing an `if` in the view, something is off.
-- **Controller (`.controller.js`)**: reacts to *events*. `onShowHello`, `onFilterInvoices`. It orchestrates, it doesn't hold business state.
-- **Model**: is *the data*. A `JSONModel`, an `ODataModel`, or the i18n `ResourceModel`. The view binds to it; the controller reads and writes it.
+- **View (`.view.xml`)**: declares *what* is seen. Pure XML, no logic. A `<Button>`, a `<List>`, a binding. If you are writing an `if` in the view, something is wrong.
+- **Controller (`.controller.js`)**: reacts to *events*. `onShowHello`, `onFilterInvoices`. It orchestrates, it does not store business state.
+- **Model**: it is *the data*. A `JSONModel`, an `ODataModel` or the i18n `ResourceModel`. The view binds to it; the controller reads from it and writes to it.
 
 The rule that saves us arguments in every code review: **the view never knows the model by its internal shape, only by its binding path; the controller never builds HTML.**
 
@@ -31,7 +30,7 @@ flowchart TB
 
 ## The controller as it should be
 
-Look at this real controller: it declares its dependencies, extends `Controller`, and exposes short handlers. Nothing else.
+Look at this real controller: it declares its dependencies, extends `Controller` and exposes short handlers. Nothing more.
 
 ```javascript
 sap.ui.define([
@@ -55,7 +54,7 @@ function (Controller, MessageToast, JSONModel) {
 });
 ```
 
-And the view that goes with it, without a single line of logic:
+And the view that accompanies it, without a single line of logic:
 
 ```xml
 <mvc:View controllerName="logalitech.SAPUI5.controller.App"
@@ -65,16 +64,16 @@ And the view that goes with it, without a single line of logic:
 </mvc:View>
 ```
 
-Three decisions that pay off two years from now:
+Three decisions worth their weight in gold two years from now:
 
-1. The button text comes from `{i18n>...}`, not a literal. Translating means editing a `.properties` file, not touching the view.
-2. The `Input` is bound to `/recipient/name`. Change the model and the UI refreshes on its own, without a single `setText`.
-3. The `press` points to `.onShowHello`, a controller function. The view doesn't know *what* that handler does, only that it exists.
+1. The button text comes from `{i18n>...}`, not from a literal. Translating means changing a `.properties` file, not touching the view.
+2. The `Input` is bound to `/recipient/name`. Change the model and the UI refreshes itself, without a single `setText`.
+3. The `press` points to `.onShowHello`, a controller function. The view does not know *what* that handler does, only that it exists.
 
-## The mistake you'll see in every project
+## The error you will see in every project
 
-An `App.controller.js` with 800 lines that formats currency, builds filters, holds state and also navigates. It works on demo day and is untouchable on change day. The moment you need to reuse that formatting in another view, you'll have to copy it, and that's where the debt begins.
+An 800-line `App.controller.js` that formats currency, builds filters, stores state and also navigates. It works on demo day and is untouchable on the day of the change. As soon as you need to reuse that formatting in another view, you will have to copy it, and that is where the debt begins.
 
-> MVC separation isn't academic purism. It's what lets another developer walk into your app in six months and know, without asking you, where each thing lives.
+> MVC separation is not academic purism. It is what allows another developer to walk into your app six months later and know, without asking you, where everything lives.
 
-When the model grows, move it to its own file (`model/Models.js`). When formatting repeats, move it to a formatter. The controller is left with the only thing it should do: react. In the next post we get into data binding, which is what makes all of this feel like magic.
+When the model grows, move it to its own file (`model/Models.js`). When formatting is repeated, move it to a formatter. The controller is left for the only thing it is meant to do: react. In the next post we will dive into data binding, which is what makes all of this feel magical.
