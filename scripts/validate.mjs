@@ -30,7 +30,6 @@ const FRONTMATTER_RE = /(?:^\uFEFF?|^\s*\n)(?:---|\+\+\+)([\s\S]*?\n)(?:---|\+\+
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Título para Google: más largo, el resultado sale cortado.
 const SEO_TITLE_MAX = 60;
-const SEO_DESC_MAX = 158;
 const POST_FIELDS = ['title', 'seoTitle', 'description', 'pubDate', 'updatedDate', 'author', 'tags', 'category', 'heroImage', 'draft', 'lang', 'translationKey'];
 const LANDING_FIELDS = ['title', 'description', 'kicker', 'headline', 'sub', 'bullets', 'form', 'testimonials', 'cta', 'showNav', 'utmCampaign', 'draft'];
 // Componentes que la web pone a disposición del MDX, en artículos y landings
@@ -520,34 +519,6 @@ if (await exists('seo-titles.json')) {
         warning('seo-titles.json', 1, `el título de «${id}» tiene ${t.length} caracteres y Google lo cortará`, `Déjalo en ${SEO_TITLE_MAX} caracteres como máximo.`);
       if (/[\u2013\u2014]/.test(t))
         warning('seo-titles.json', 1, `el título de «${id}» contiene una raya`, 'Usa dos puntos, coma o paréntesis.');
-    }
-  }
-}
-
-// Descripciones para Google de los posts cuya entradilla es larga (seo-descriptions.json).
-// Mismas reglas que los títulos: la web importa el fichero al compilar.
-if (await exists('seo-descriptions.json')) {
-  let descs = null;
-  try {
-    descs = JSON.parse(await readFile(join(ROOT, 'seo-descriptions.json'), 'utf8'));
-  } catch (e) {
-    error('seo-descriptions.json', 1, `seo-descriptions.json no es un JSON válido (${e.message})`, 'Formato: { "es/<slug>": "Descripción", "en/<slug>": "Description" }.');
-  }
-  if (descs !== null && (typeof descs !== 'object' || Array.isArray(descs))) {
-    error('seo-descriptions.json', 1, 'seo-descriptions.json debe ser un objeto { "es/<slug>": "Descripción" }');
-  } else if (descs) {
-    for (const [id, d] of Object.entries(descs)) {
-      const m = id.match(/^(es|en)\/([^/]+)$/);
-      if (typeof d !== 'string' || !d.trim()) {
-        error('seo-descriptions.json', 1, `la descripción de «${id}» debe ser un texto no vacío`);
-        continue;
-      }
-      if (!m || published[m[1]].get(m[2]) === undefined)
-        warning('seo-descriptions.json', 1, `«${id}» no corresponde a ningún artículo`, 'La clave es la carpeta y el nombre del fichero sin extensión, p. ej. "es/mi-articulo".');
-      if (d.length > SEO_DESC_MAX)
-        warning('seo-descriptions.json', 1, `la descripción de «${id}» tiene ${d.length} caracteres y Google la cortará`, `Déjala en ${SEO_DESC_MAX} caracteres como máximo.`);
-      if (/[\u2013\u2014]/.test(d))
-        warning('seo-descriptions.json', 1, `la descripción de «${id}» contiene una raya`, 'Usa dos puntos, coma o paréntesis.');
     }
   }
 }
