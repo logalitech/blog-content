@@ -31,7 +31,15 @@ const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Título para Google: más largo, el resultado sale cortado.
 const SEO_TITLE_MAX = 60;
 const POST_FIELDS = ['title', 'seoTitle', 'description', 'pubDate', 'updatedDate', 'author', 'tags', 'category', 'heroImage', 'draft', 'lang', 'translationKey'];
-const LANDING_FIELDS = ['title', 'description', 'kicker', 'headline', 'sub', 'bullets', 'form', 'testimonials', 'cta', 'showNav', 'utmCampaign', 'draft'];
+const LANDING_FIELDS = ['title', 'description', 'kicker', 'headline', 'sub', 'bullets', 'form', 'testimonials', 'cta', 'showNav', 'utmCampaign', 'draft',
+  'ogImage', 'form_source', 'persona', 'fecha', 'hora', 'campos', 'consentimiento', 'directo'];
+// Formulario de inscripción o de contacto de una landing (LeadForm en la web).
+const LANDING_PERSONAS = ['P1', 'P2', 'P3'];
+const LANDING_CAMPOS = ['empresa', 'pais', 'nombre', 'correo', 'telefono', 'personas', 'mensaje'];
+const FORM_SOURCE_RE = /^[a-z0-9-]{1,40}$/;
+const NOVEDADES_RE = /^casilla-[a-z0-9]+(-[a-z0-9]+)*-\d{4}-\d{2}-\d{2}-[a-z]{2}$/;
+const INICIO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|Z)$/;
+const ENLACE_PRIVACIDAD = 'política de privacidad';
 // Componentes que la web pone a disposición del MDX, en artículos y landings
 // (blog/[slug].astro, en/blog/[slug].astro y lp/[slug].astro).
 const MDX_COMPONENTS = new Set(['Video']);
@@ -174,6 +182,65 @@ function checkPost(file, fm, lineOf, categories) {
     error(file, lineOf('category'), `la categoría "${fm.category}" no está en categories.json`, 'Cópiala con la grafía exacta de la lista (mayúsculas y espacios incluidos).');
 }
 
+// Imagen social y formulario de las landings: mismas reglas que el esquema de la web
+// (src/content.config.ts). Un valor que no las cumpla detendría la publicación.
+function checkLandingForm(file, fm, lineOf, c) {
+  c.string('ogImage');
+  if (typeof fm.ogImage === 'string' && !/^\/.+\.(jpg|png|webp)$/.test(fm.ogImage))
+    error(file, lineOf('ogImage'), '«ogImage» debe ser la ruta de una imagen de la web', 'Ejemplo: /og/lp/nombre-de-la-landing.jpg.');
+  c.string('form_source');
+  if (typeof fm.form_source === 'string' && !FORM_SOURCE_RE.test(fm.form_source))
+    error(file, lineOf('form_source'), `form_source="${fm.form_source}" no es válido`, 'Minúsculas, números y guiones, hasta 40 caracteres. Ejemplo: webinar-20270127.');
+  if (fm.persona !== undefined && !LANDING_PERSONAS.includes(fm.persona))
+    error(file, lineOf('persona'), `«persona» debe ser ${LANDING_PERSONAS.join(', ')}`);
+  c.date('fecha');
+  c.string('hora');
+  c.stringList('campos');
+  if (Array.isArray(fm.campos))
+    for (const k of fm.campos)
+      if (typeof k === 'string' && !LANDING_CAMPOS.includes(k)) error(file, lineOf('campos'), `«campos» no admite "${k}"`, `Valores posibles: ${LANDING_CAMPOS.join(', ')}.`);
+
+  const texto = (o, k, donde) => {
+    if (typeof o[k] !== 'string' || o[k].trim() === '') error(file, lineOf('consentimiento'), `falta «${donde}.${k}» como texto`, QUOTE_HINT);
+  };
+  const bloque = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const cons = fm.consentimiento;
+  if (cons !== undefined && !bloque(cons)) error(file, lineOf('consentimiento'), `«consentimiento» debe ser un bloque de campos y ahora es ${describe(cons)}`);
+  else if (cons) {
+    for (const k of ['version', 'casilla', 'clausula', 'mensaje']) texto(cons, k, 'consentimiento');
+    if (typeof cons.clausula === 'string' && !cons.clausula.includes(ENLACE_PRIVACIDAD))
+      error(file, lineOf('consentimiento'), `«consentimiento.clausula» debe incluir "${ENLACE_PRIVACIDAD}"`, 'La web convierte esas palabras en el enlace.');
+    const nov = cons.novedades;
+    if (nov !== undefined && !bloque(nov)) error(file, lineOf('consentimiento'), `«consentimiento.novedades» debe ser un bloque de campos y ahora es ${describe(nov)}`);
+    else if (nov) {
+      for (const k of ['version', 'casilla']) texto(nov, k, 'consentimiento.novedades');
+      if (typeof nov.version === 'string' && !NOVEDADES_RE.test(nov.version))
+        error(file, lineOf('consentimiento'), `«consentimiento.novedades.version» no es válida ("${nov.version}")`, 'Formato: casilla-<nombre>-<aaaa-mm-dd>-<idioma>.');
+    }
+  }
+
+  if (fm.form_source && !cons) error(file, lineOf('form_source'), 'una landing con «form_source» necesita «consentimiento»');
+  if (!fm.form_source && ['consentimiento', 'persona', 'fecha', 'hora', 'campos'].some((k) => fm[k]))
+    error(file, lineOf('form_source'), 'falta «form_source»', 'Es obligatorio con consentimiento, persona, fecha, hora o campos.');
+  // Enlace del directo de un webinar, para quien se inscribe a última hora.
+  const dir = fm.directo;
+  if (dir !== undefined && !bloque(dir)) error(file, lineOf('directo'), `"directo" debe ser un bloque de campos y ahora es ${describe(dir)}`);
+  else if (dir) {
+    for (const k of ['inicio', 'enlace', 'texto', 'boton'])
+      if (typeof dir[k] !== 'string' || dir[k].trim() === '') error(file, lineOf('directo'), `falta "directo.${k}" como texto`, QUOTE_HINT);
+    if (typeof dir.enlace === 'string' && !/^https:\/\/\S+$/.test(dir.enlace))
+      error(file, lineOf('directo'), '"directo.enlace" debe ser una dirección completa, con https://');
+    if (typeof dir.inicio === 'string') {
+      const dia = fm.fecha instanceof Date ? fm.fecha.toISOString().slice(0, 10) : String(fm.fecha ?? '').slice(0, 10);
+      if (!INICIO_RE.test(dir.inicio))
+        error(file, lineOf('directo'), `"directo.inicio" no es válido ("${dir.inicio}")`, 'Fecha, hora y zona, entre comillas. Ejemplo: "2027-01-27T20:00:00+01:00".');
+      else if (!dir.inicio.startsWith(`${dia}T${String(fm.hora ?? '').slice(0, 5)}`))
+        error(file, lineOf('directo'), '"directo.inicio" no coincide con "fecha" y "hora"');
+    }
+  }
+  if (!fm.fecha !== !fm.hora) error(file, lineOf(fm.fecha ? 'fecha' : 'hora'), 'un webinar necesita «fecha» y «hora»');
+}
+
 function checkLanding(file, fm, lineOf) {
   const c = fieldChecker(file, fm, lineOf);
   c.string('title', { required: true });
@@ -209,6 +276,7 @@ function checkLanding(file, fm, lineOf) {
     else for (const k of ['label', 'href'])
       if (fm.cta[k] !== undefined && typeof fm.cta[k] !== 'string') error(file, lineOf('cta'), `«cta.${k}» debe ser un texto`, QUOTE_HINT);
   }
+  checkLandingForm(file, fm, lineOf, c);
   c.unknown(LANDING_FIELDS, {
     noindex: 'la web no utiliza «noindex»: las landings son siempre noindex y quedan fuera del sitemap',
   });
