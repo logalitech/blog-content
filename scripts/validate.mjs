@@ -32,12 +32,13 @@ const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SEO_TITLE_MAX = 60;
 const POST_FIELDS = ['title', 'seoTitle', 'description', 'pubDate', 'updatedDate', 'author', 'tags', 'category', 'heroImage', 'draft', 'lang', 'translationKey'];
 const LANDING_FIELDS = ['title', 'description', 'kicker', 'headline', 'sub', 'bullets', 'form', 'testimonials', 'cta', 'showNav', 'utmCampaign', 'draft',
-  'ogImage', 'form_source', 'persona', 'fecha', 'hora', 'campos', 'consentimiento'];
+  'ogImage', 'form_source', 'persona', 'fecha', 'hora', 'campos', 'consentimiento', 'directo'];
 // Formulario de inscripción o de contacto de una landing (LeadForm en la web).
 const LANDING_PERSONAS = ['P1', 'P2', 'P3'];
 const LANDING_CAMPOS = ['empresa', 'pais', 'nombre', 'correo', 'telefono', 'personas', 'mensaje'];
 const FORM_SOURCE_RE = /^[a-z0-9-]{1,40}$/;
 const NOVEDADES_RE = /^casilla-[a-z0-9]+(-[a-z0-9]+)*-\d{4}-\d{2}-\d{2}-[a-z]{2}$/;
+const INICIO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|Z)$/;
 const ENLACE_PRIVACIDAD = 'política de privacidad';
 // Componentes que la web pone a disposición del MDX, en artículos y landings
 // (blog/[slug].astro, en/blog/[slug].astro y lp/[slug].astro).
@@ -221,6 +222,22 @@ function checkLandingForm(file, fm, lineOf, c) {
   if (fm.form_source && !cons) error(file, lineOf('form_source'), 'una landing con «form_source» necesita «consentimiento»');
   if (!fm.form_source && ['consentimiento', 'persona', 'fecha', 'hora', 'campos'].some((k) => fm[k]))
     error(file, lineOf('form_source'), 'falta «form_source»', 'Es obligatorio con consentimiento, persona, fecha, hora o campos.');
+  // Enlace del directo de un webinar, para quien se inscribe a última hora.
+  const dir = fm.directo;
+  if (dir !== undefined && !bloque(dir)) error(file, lineOf('directo'), `"directo" debe ser un bloque de campos y ahora es ${describe(dir)}`);
+  else if (dir) {
+    for (const k of ['inicio', 'enlace', 'texto', 'boton'])
+      if (typeof dir[k] !== 'string' || dir[k].trim() === '') error(file, lineOf('directo'), `falta "directo.${k}" como texto`, QUOTE_HINT);
+    if (typeof dir.enlace === 'string' && !/^https:\/\/\S+$/.test(dir.enlace))
+      error(file, lineOf('directo'), '"directo.enlace" debe ser una dirección completa, con https://');
+    if (typeof dir.inicio === 'string') {
+      const dia = fm.fecha instanceof Date ? fm.fecha.toISOString().slice(0, 10) : String(fm.fecha ?? '').slice(0, 10);
+      if (!INICIO_RE.test(dir.inicio))
+        error(file, lineOf('directo'), `"directo.inicio" no es válido ("${dir.inicio}")`, 'Fecha, hora y zona, entre comillas. Ejemplo: "2027-01-27T20:00:00+01:00".');
+      else if (!dir.inicio.startsWith(`${dia}T${String(fm.hora ?? '').slice(0, 5)}`))
+        error(file, lineOf('directo'), '"directo.inicio" no coincide con "fecha" y "hora"');
+    }
+  }
   if (!fm.fecha !== !fm.hora) error(file, lineOf(fm.fecha ? 'fecha' : 'hora'), 'un webinar necesita «fecha» y «hora»');
 }
 
