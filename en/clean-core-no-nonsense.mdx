@@ -22,8 +22,8 @@ Clean Core is the technical consequence of an architectural decision: **extend t
 
 When SAP `released` an object, it's giving you a stability contract. Three levels matter day to day:
 
-- **C1 — Use system-internally**: usable within the ABAP stack itself.
-- **C0 — Use as remote API**: stable even for external consumption (OData, released RFC).
+- **C1 (Use system-internally)**: usable within the ABAP stack itself.
+- **C2 (Use as remote API)**: stable even for external consumption (OData, released RFC).
 - **Not released**: if you use it, you're outside the contract and an SAP note can break your code without warning.
 
 The right question in every development isn't "can I call this?" but "**is it released for the use I'm about to make of it?**".
