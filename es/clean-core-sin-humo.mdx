@@ -22,8 +22,8 @@ Clean Core es una consecuencia técnica de una decisión de arquitectura: **exte
 
 Cuando SAP "libera" (`released`) un objeto, te está dando un contrato de estabilidad. Hay tres niveles que importan en el día a día:
 
-- **C1 — Use system-internally**: puedes usarlo dentro del propio stack ABAP.
-- **C0 — Use as remote API**: estable incluso para consumo externo (OData, RFC liberado).
+- **C1 (Use system-internally)**: puedes usarlo dentro del propio stack ABAP.
+- **C2 (Use as remote API)**: estable incluso para consumo externo (OData, RFC liberado).
 - **No liberado**: si lo usas, estás fuera del contrato y una nota de SAP puede romperte el código sin aviso.
 
 La pregunta correcta en cada desarrollo no es "¿puedo llamar a esto?" sino "**¿está liberado para el uso que le voy a dar?**".
