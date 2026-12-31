@@ -1,0 +1,235 @@
+---
+# origen: es/errores-5xx-proxy-integration-suite.mdx@c3f77f7165d77a68a87765e7106230be1e345135 (versión generada desde el artículo en español; no editar este fichero)
+title: "SAP Integration Suite: hidden 5xx errors in transparent proxies"
+description: "How to detect in SAP IS (formerly SAP CPI) the HTTP 500 errors from the backend that a transparent proxy leaves in Completed: script in the MPL, OData polling and email alert."
+pubDate: 2026-12-31
+author: "Ioan Hadarau"
+tags: ["SAP Integration Suite", "SAP CPI", "SAP IS", "Cloud Integration", "SAP Alert Notification Service"]
+category: "BAIP IS"
+draft: false
+lang: "en"
+translationKey: "errores-5xx-proxy-integration-suite"
+---
+In the [previous part](/en/blog/sap-integration-suite-5xx-error-alerts/) I presented the community Alerting Framework and the iFlow I added to notify about 5xx backend errors in transparent proxies. The architecture was covered there; here is the detail of how it works in Cloud Integration of SAP Integration Suite (SAP IS), the former SAP CPI.
+
+The article walks through the four pieces with the real code: the script that leaves the backend state in the message processing log (MPL), the polling window, the OData query to the MPL and the script that builds the event for SAP Alert Notification Service (ANS). It ends with the measured test, from the 500 to the email, and with the limits of the solution.
+
+## The 500 that SAP CPI considers successful
+
+A transparent proxy forwards the call to the backend and returns the response as is. In these proxies, when the backend replies with an HTTP 500, the MPL still ends in **Completed**. For the monitor, and for any alert based on failed messages, that execution went well.
+
+The trace of the error is in the MPL's custom header properties. In **Monitor Message Processing**, the **Custom Header** filter with the value `BackendStatus = 500` locates these messages:
+
+![Monitor Message Processing with the Custom Header filter BackendStatus = 500: the message is in Completed and its Custom Headers show BackendStatus 500](/images/blog/errores-5xx-proxy-integration-suite-03-mpl-backend-500.png)
+
+1. The **Custom Header** filter searches by the `BackendStatus` property.
+2. The message appears with the status **Completed**.
+
+In the message detail, the **Custom Headers** show `BackendStatus` with the value 500 and `BackendService` with the backend service. That property is not written by Cloud Integration: it is written by the proxy itself.
+
+## Step 1: the proxy writes the backend status to the MPL
+
+Each proxy has a **Groovy Script** step right after the **Request Reply** that calls the backend:
+
+![SOAP proxy iFlow: Request Reply to the backend followed by the Tag Backend Status to MPL script](/images/blog/errores-5xx-proxy-integration-suite-02-proxy-script.png)
+
+1. **Call SAP SOAP**: the Request Reply to the backend.
+2. **Tag Backend Status to MPL**: the script that records the response code.
+
+The complete script:
+
+```groovy
+// Tags backend S/4 response code as MPL Custom Header Property.
+// Consumed by spy iFlow Send_CPI_Backend5xx_to_ANS via OData polling.
+// Does not modify body or response headers - proxy stays transparent.
+
+import com.sap.gateway.ip.core.customdev.util.Message
+
+def Message processData(Message message) {
+    def status = message.getHeaders().get("CamelHttpResponseCode")?.toString()
+    def messageLog = messageLogFactory.getMessageLog(message)
+    if (messageLog != null && status != null) {
+        messageLog.addCustomHeaderProperty("BackendStatus", status)
+        messageLog.addCustomHeaderProperty("BackendService", "<SERVICIO_BACKEND>")
+    }
+    return message
+}
+```
+
+Three details matter:
+
+- The status code is read from the `CamelHttpResponseCode` header, which the Request Reply leaves with the backend response.
+- `addCustomHeaderProperty` writes to the MPL, not to the message: the response body and headers do not change and the proxy remains transparent.
+- The service name is a literal in each proxy. That is what later appears in the alert so you know which service has failed.
+
+## Step 2: the polling window
+
+The iFlow **Send CPI Backend 5xx to ANS** starts with a **Timer Start** scheduled every 5 minutes, 24 hours a day, in UTC:
+
+![Timer Start of the iFlow Send CPI Backend 5xx to ANS, with Schedule to Recur every 5 minutes between 00:00 and 24:00](/images/blog/errores-5xx-proxy-integration-suite-01-timer-5-min.png)
+
+The full flow of the iFlow:
+
+```mermaid
+flowchart TB
+  A["Timer Start: every 5 min"] --> B["Set Poll Window"]
+  B --> C["Query MPLs Backend5xx (OData)"]
+  C --> D["Build ANS Alert JSON"]
+  D --> E{"Has Alert?"}
+  E -->|"Yes"| F["Send Alert to ANS iflow"]
+  E -->|"No"| G["End without alert"]
+```
+
+Before the query, other steps load the environment configuration (**Load Env Config from VM**) and obtain the Cloud Integration API token (**Get CPI Mgmt API Token**). The **Set Poll Window** step calculates how far back to search:
+
+```groovy
+import com.sap.gateway.ip.core.customdev.util.Message
+import java.text.SimpleDateFormat
+
+def Message processData(Message message) {
+    def windowSeconds = 330L  // 5 min cron + 30s overlap
+    def windowDate = new Date(System.currentTimeMillis() - (windowSeconds * 1000L))
+
+    def sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss")
+    sdf.setTimeZone(TimeZone.getTimeZone("UTC"))
+
+    message.setProperty("PollSince", sdf.format(windowDate))
+
+    return message
+}
+```
+
+The window is **330 seconds**: the 5 minutes of the Timer plus 30 seconds of overlap. The overlap covers Timer drift at the cost of accepting the occasional duplicate: it is better to receive a repeated alert than to miss an error. The time is calculated in UTC, the same reference used by the `LogStart` field of the MPL.
+
+## Step 3: the OData query to the MPL
+
+The **Query MPLs Backend5xx** step queries the Cloud Integration API with the OData adapter. On the **Connection** tab, the address is `${property.CPI_TMN_HOSTNAME}/api/v1/`, so the tenant host is not hardcoded in the channel. The query is on the **Processing** tab:
+
+![Processing tab of the OData channel: Resource Path MessageProcessingLogs and Query Options with expand of CustomHeaderProperties and filter by LogStart](/images/blog/errores-5xx-proxy-integration-suite-04-consulta-odata.png)
+
+```text
+Operation Details: Query (GET)
+Resource Path:     MessageProcessingLogs
+Query Options:
+  $expand=CustomHeaderProperties
+  &$filter=Status eq 'COMPLETED'
+     and LogStart gt datetime'${property.PollSince}'
+     and (IntegrationFlowName eq '<proxy 1>'
+       or IntegrationFlowName eq '<proxy 2>'
+       or IntegrationFlowName eq '<proxy 3>'
+       or IntegrationFlowName eq '<proxy 4>')
+Page Size:         400
+```
+
+What the query requests:
+
+- **`$expand=CustomHeaderProperties`** brings, with each MPL, its custom header properties, which is where the proxy left `BackendStatus`.
+- **`Status eq 'COMPLETED'`** keeps the messages that the monitor considers successful, which are exactly the ones of interest.
+- **`LogStart gt datetime'${property.PollSince}'`** limits the search to the window calculated in the previous step.
+- **`IntegrationFlowName`** restricts the query to the four proxies that write `BackendStatus`.
+
+The query does not filter by the header value: it brings the MPLs from the window along with their headers, and the 5xx check is done in the next script.
+
+## Step 4: from the MPL to the ANS event
+
+The **Build ANS Alert JSON** step goes through the query response and keeps the messages whose `BackendStatus` is between 500 and 599:
+
+```groovy
+mplList.each { mpl ->
+    def messageGuid = mpl.MessageGuid.text()
+    def iflowName   = mpl.IntegrationFlowName.text()
+    def logStart    = mpl.LogStart.text()
+
+    def backendStatus = null
+    def backendService = null
+
+    // CHPs estan como sub-elementos de <CustomHeaderProperties>
+    mpl.CustomHeaderProperties.children().each { chp ->
+        def name  = chp.Name.text()
+        def value = chp.Value.text()
+        if (name == 'BackendStatus')  backendStatus  = value
+        if (name == 'BackendService') backendService = value
+    }
+
+    if (backendStatus != null) {
+        try {
+            def code = backendStatus as Integer
+            if (code >= 500 && code <= 599) {
+                alerts.add([
+                    messageGuid:    messageGuid,
+                    iflowName:      iflowName,
+                    logStart:       logStart,
+                    backendStatus:  backendStatus,
+                    backendService: backendService ?: 'unknown'
+                ])
+            }
+        } catch (NumberFormatException e) { }
+    }
+}
+```
+
+If there are none, it leaves the `HasAlert` property set to `false` and the **Has Alert?** router ends the iFlow without sending anything. If there is at least one, it builds the event with the **first** one in the window:
+
+```groovy
+def builder = new JsonBuilder([
+    eventType:      "CPIBackend5xx",
+    eventTimestamp: eventTimestamp,
+    category:       "ALERT",
+    severity:       "ERROR",
+    subject:        "Alert - Backend ${first.backendStatus} on ${first.iflowName}".toString(),
+    resource: [
+        resourceType: "INTEGRATION_FLOW",
+        resourceName: first.iflowName
+    ],
+    tags: [
+        EnvLabel:           envLabel,
+        MessageGuid:        first.messageGuid,
+        BackendStatus:      first.backendStatus,
+        BackendService:     first.backendService,
+        MPLLogStart:        first.logStart,
+        MPLDeepLink:        mplDeepLink,
+        AlertCountInWindow: alerts.size().toString()
+    ],
+    body: bodyText
+])
+```
+
+The tags are the ones read by the ANS email templates described in the previous part:
+
+| Tag | Content |
+|---|---|
+| `EnvLabel` | Environment, read from the `LGL_CPI_Config` value mapping |
+| `BackendStatus` and `BackendService` | HTTP code and service that wrote the proxy |
+| `MPLLogStart` and `MessageGuid` | Start and identifier of the MPL with the error |
+| `MPLDeepLink` | Direct link to the MPL in the Integration Suite monitor |
+| `AlertCountInWindow` | Number of 5xx messages found in the window |
+
+The direct link is built with the portal base address and the path `/shell/monitoring/Messages/` followed by the URL-encoded message identifier. With one click, the email recipient opens the exact MPL.
+
+One clarification regarding the previous part: the script does not send one event per error, but **one per window**, with the first 5xx found. The rest are counted in `AlertCountInWindow` and mentioned in the event body as additional events detected in the same window.
+
+## The test: from 500 to email
+
+This is one of the emails generated by the full chain:
+
+![Email from SAP Alert Notification Service with Backend HTTP 500, MPL LogStart 2026-12-20T09:00:46.623 and receipt on Sunday 20-12-2026 at 10:05](/images/blog/errores-5xx-proxy-integration-suite-05-correo-alerta.png)
+
+| Moment | Time |
+|---|---|
+| Start of the MPL with the 500 (`MPL LogStart`) | 09:00:46 UTC, that is, 10:00:46 in Madrid |
+| Receipt of the email in Outlook | 10:05, Madrid time |
+| Elapsed time | Between 4 min 14 s and 5 min 13 s |
+
+Outlook shows the receipt time without seconds, hence the interval. The result matches the design: the error waits for the next Timer trigger, which arrives at most 5 minutes later, and the sending to ANS and the email add the rest.
+
+## Limits
+
+- **One alert per window.** If several messages fail within 5 minutes, the email details only the first one and gives the total number. The code itself leaves the sending of one alert per error pending.
+- **Possible duplicates.** The 30-second overlap can cause the same error to appear in two consecutive windows.
+- **The proxy list is fixed.** A new proxy requires two changes: the script that writes `BackendStatus` and its name in the `$filter` of the query.
+- **Page size.** The query retrieves all messages in Completed from the four proxies, not only 5xx, with **Page Size** 400 and without **Process in Pages**. With heavy traffic, it is worth checking that the messages from a 5.5-minute window fit within that size.
+- **Not real time.** In the test, the notification arrived between 4 and 5 minutes after the error.
+
+## Conclusion
+
+A transparent proxy hides backend errors from SAP CPI because, for Cloud Integration, returning a 500 as is counts as a successful execution. The solution does not touch the response: the proxy records the code in the MPL, a poll every 5 minutes queries it via OData, and a script turns the first 5xx in the window into an ANS event with everything needed to act, including the link to the message. In the measured test, the email arrived in under 5 minutes and 15 seconds.
